@@ -12,6 +12,8 @@ export interface Ticket {
 
 const CONFIRMATION = /^Ticket Confirmation\s*#?\s*:?\s*(\d{6,})?$/i;
 const SHOWTIME = /^(\d{1,2}:\d{2}\s*[AP]M)\s+(\d{1,2}\/\d{1,2}\/\d{4})$/i;
+/** Gmail writes a picture's alt text like this in plain text, such as the rating after a title. */
+const IMAGE_LABEL = /\[image:[^\]]*\]/gi;
 const INVISIBLE = /\u00ad|\u034f|[\u200b-\u200f]|\u2060|\ufeff/g;
 
 export function isOrderSubject(subject: string): boolean {
@@ -28,6 +30,7 @@ export function htmlToText(html: string): string {
 export function toLines(text: string): string[] {
 	return decodeHTML(text)
 		.replace(/<?https?:\/\/[^\s>]+>?/g, "")
+		.replace(IMAGE_LABEL, "")
 		.replace(INVISIBLE, "")
 		.split(/\r?\n/)
 		.map(
