@@ -1,0 +1,209 @@
+import { beforeEach, expect, test } from "vitest";
+import { App, healthProblem } from "../src/app.ts";
+import { AuthorizationLost, DiscordError } from "../src/discord.ts";
+import { Notifier } from "../src/notify.ts";
+import { activeShowing, endOf } from "../src/schedule.ts";
+import { type Status, Store } from "../src/store.ts";
+
+const MIN = 60_000;
+const POSTER = "https://image.tmdb.org/t/p/w500/a.jpg";
+const START = Date.parse("2030-03-06T05:15:00Z"); // 11:15 PM in Chicago: crosses midnight.
+const END = START + (30 + 120) * MIN;
+const ticket = (confirmation: string, title: string, start = START) => ({
+	confirmation,
+	title,
+	start,
+});
+
+let store: Store;
+let now: number;
+let calls: string[];
+let shown: Status[];
+let alerts: string[];
+let discordError: Error | undefined;
+let mail: () => Promise<number>;
+let app: App;
+
+function newApp(startDelayMinutes = 0) {
+	const act = (call: string, apply: () => void) => async () => {
+		if (discordError) throw discordError;
+		calls.push(call);
+		apply();
+	};
+	return new App({
+		store,
+		startDelayMinutes,
+		now: () => now,
+		log: () => {},
+		discord: {
+			keepLoginFresh: async () => {},
+			setStatus: (status) =>
+				act(`set ${status.title}`, () => {
+					shown.push(status);
+					store.set("session", { token: "s", status, updatedAt: now });
+				})(),
+			clearStatus: act("clear", () => store.set("session", undefined)),
+		},
+		notifier: new Notifier(store, "https://alerts.test", async (_url, init) => {
+			alerts.push(String(init?.body));
+			return new Response();
+		}),
+		pollMail: () => mail(),
+		lookUp: async () => ({ runtimeMinutes: 120, posterUrl: POSTER }),
+	});
+}
+
+async function at(time: number) {
+	now = time;
+	await app.statusStep();
+}
+
+beforeEach(() => {
+	store = new Store(":memory:");
+	store.set("tokens", { accessToken: "a", refreshToken: "r", expiresAt: START * 2 });
+	now = START - 60 * MIN;
+	calls = [];
+	shown = [];
+	alerts = [];
+	discordError = undefined;
+	mail = async () => 0;
+	app = newApp();
+});
+
+test("shows from start to end across midnight, refreshing every 10 minutes", async () => {
+	store.saveTickets([ticket("1", "Movie"), ticket("1", "Movie")]);
+	await app.mailStep();
+	expect(store.showings()).toHaveLength(1);
+	for (let t = START - MIN; t <= END + 2 * MIN; t += MIN) await at(t);
+	expect(calls[0]).toBe("set Movie");
+	expect(calls.filter((c) => c === "set Movie")).toHaveLength(15);
+	expect(calls.at(-1)).toBe("clear");
+	expect(calls.filter((c) => c === "clear")).toHaveLength(1);
+	expect(now - END).toBe(2 * MIN);
+});
+
+test("schedule boundaries, cancellation, overlap, fallback runtime and delayed start", () => {
+	store.saveTickets([ticket("1", "First"), ticket("2", "Second", START + 60 * MIN)]);
+	const all = store.showings();
+	expect(activeShowing(all, START - 1)).toBeUndefined();
+	expect(activeShowing(all, START)?.title).toBe("First");
+	expect(activeShowing(all, START + 60 * MIN)?.title).toBe("Second");
+	expect(activeShowing(all, START, 30)).toBeUndefined();
+	expect(activeShowing(all, START + 30 * MIN, 30)?.title).toBe("First");
+	expect(endOf({ start: START, runtimeMinutes: null })).toBe(START + 180 * MIN);
+	expect(activeShowing(all, START + 240 * MIN)).toBeUndefined();
+	store.cancel("2");
+	expect(activeShowing(store.showings(), START + 60 * MIN)?.title).toBe("First");
+});
+
+test("cancelling during the movie clears it, and re-reading the email does not undo that", async () => {
+	store.saveTickets([ticket("1", "Movie")]);
+	await at(START);
+	store.cancel("1");
+	store.saveTickets([ticket("1", "Movie", START + MIN)]);
+	await at(START + MIN);
+	await at(START + 2 * MIN);
+	expect(calls).toEqual(["set Movie", "clear"]);
+});
+
+test("a restart mid-movie resumes without a new status", async () => {
+	store.saveTickets([ticket("1", "Movie")]);
+	await at(START);
+	app = newApp();
+	await at(START + MIN);
+	expect(calls).toEqual(["set Movie"]);
+	await at(START + 10 * MIN);
+	expect(calls).toEqual(["set Movie", "set Movie"]);
+});
+
+test("a test status expires by itself", async () => {
+	store.set("test_status", { title: "Test", until: now + 5 * MIN, posterUrl: null });
+	await at(now);
+	await at(now + 5 * MIN);
+	expect(calls).toEqual(["set Test", "clear"]);
+});
+
+test("a changed time drops the old runtime", async () => {
+	store.saveTickets([ticket("1", "Movie")]);
+	await app.mailStep();
+	expect(store.showings()[0]?.runtimeMinutes).toBe(120);
+	store.saveTickets([ticket("1", "Movie", START + MIN)]);
+	expect(store.showings()[0]).toMatchObject({ start: START + MIN, runtimeMinutes: null });
+});
+
+test("a mail outage does not stop the status, alerts once, and recovers", async () => {
+	store.saveTickets([ticket("1", "Movie")]);
+	mail = async () => {
+		throw new Error("down");
+	};
+	for (let i = 0; i < 8; i++) {
+		now += 31 * MIN;
+		await app.mailStep();
+	}
+	expect(alerts).toHaveLength(1);
+	await at(START);
+	expect(calls).toEqual(["set Movie"]);
+	mail = async () => 0;
+	now += 24 * 60 * MIN;
+	await app.mailStep();
+	expect(store.isAlerted("mail")).toBe(false);
+});
+
+test("a lost login alerts once, is unhealthy, and recovers after auth", async () => {
+	discordError = new AuthorizationLost("lost");
+	const tokens = store.get("tokens");
+	await at(now);
+	store.set("tokens", undefined);
+	await at(now + MIN);
+	expect(alerts).toHaveLength(1);
+	expect(healthProblem(store, now)).toContain("auth");
+	store.set("tokens", tokens);
+	discordError = undefined;
+	await at(now + MIN);
+	expect(healthProblem(store, now)).toBeUndefined();
+	expect(store.isAlerted("discord-login")).toBe(false);
+	expect(healthProblem(store, now + 4 * MIN)).toContain("main loop");
+});
+
+test("waits as long as Discord asks", async () => {
+	store.saveTickets([ticket("1", "Movie")]);
+	discordError = new DiscordError("x", {
+		status: 429,
+		headers: new Headers({ "retry-after": "600" }),
+		body: {},
+	});
+	await at(START);
+	discordError = undefined;
+	await at(START + 9 * MIN);
+	expect(calls).toEqual([]);
+	await at(START + 10 * MIN);
+	expect(calls).toEqual(["set Movie"]);
+});
+
+test("unreadable orders alert without details, and old showings are removed", async () => {
+	mail = async () => 1;
+	store.saveTickets([ticket("1", "Movie")]);
+	await app.mailStep();
+	expect(alerts).toEqual([
+		"AMC status: An AMC order email could not be read. See the Parse-Failed folder.",
+	]);
+	mail = async () => 0;
+	now = END + 7 * 24 * 60 * MIN;
+	await app.mailStep();
+	expect(store.showings()).toHaveLength(1);
+	now += MIN;
+	await app.mailStep();
+	expect(store.showings()).toHaveLength(0);
+});
+
+test("shows only title, end and poster, and corrects the end once the runtime is known", async () => {
+	store.saveTickets([ticket("1", "Movie")]);
+	await at(START);
+	await app.mailStep();
+	await at(START + MIN);
+	await at(START + 2 * MIN);
+	expect(shown).toEqual([
+		{ title: "Movie", endsAt: START + 180 * MIN, posterUrl: null },
+		{ title: "Movie", endsAt: END, posterUrl: POSTER },
+	]);
+});

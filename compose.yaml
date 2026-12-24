@@ -1,0 +1,19 @@
+services:
+  app:
+    image: ghcr.io/realtofuine/amc-discord-status:latest
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 45s
+    env_file: .env
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: { max-size: 5m, max-file: "3" }
+
+volumes:
+  data:

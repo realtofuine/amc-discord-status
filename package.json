@@ -1,0 +1,32 @@
+{
+	"name": "amc-discord-status",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"bin": {
+		"amc": "dist/cli.js"
+	},
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"build": "tsc -p tsconfig.build.json",
+		"typecheck": "tsc --noEmit",
+		"lint": "biome check .",
+		"format": "biome check --write .",
+		"test": "vitest run"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^2.6.12",
+		"@types/luxon": "^3.7.6",
+		"@types/node": "^26.6.12",
+		"typescript": "^7.1.2",
+		"vitest": "^5.1.2"
+	},
+	"dependencies": {
+		"entities": "^9.0.0",
+		"imapflow": "^2.15.2",
+		"luxon": "^3.7.2",
+		"postal-mime": "^4.3.0"
+	}
+}
