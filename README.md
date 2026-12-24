@@ -1,8 +1,9 @@
 # AMC tickets → Discord status
 
-When a movie you booked at AMC is playing, this shows "Watching <movie>" on a Discord profile,
+When a movie you booked at AMC is playing, this shows "Watching <movie>" on your Discord profile,
 with "at AMC Theatres", the poster and the time left, then clears it. It never shows which theatre,
-auditorium or seat.
+auditorium or seat. Several people can share one copy: each email address is matched to its own
+Discord account.
 
 AMC's order email is forwarded to a dedicated mailbox. The container reads it, looks up the
 runtime and poster, and updates Discord directly. No Discord app needs to be running, and the
@@ -29,6 +30,9 @@ container opens no ports.
    to** the new address and **Never send it to Spam**.
 4. In the new mailbox, create the same filter with only **Never send it to Spam**.
 
+Everyone who takes part does steps 2 and 3 in the mailbox that AMC writes to, all forwarding to the
+same new address.
+
 ### 3. TMDB
 
 Get a free API key at <https://www.themoviedb.org/settings/api>.
@@ -46,18 +50,22 @@ chmod 600 .env
 docker compose up -d
 ```
 
-Link the Discord account. The link lasts about 5 minutes and the **account owner** must open and
+Link a Discord account to the email address that AMC writes to. The link lasts about 5 minutes and the
+**account owner** must open and
 approve it. The approval screen mentions friends and invites because Discord offers no narrower
 permission; this app only reads the username and sets the status.
 
 ```bash
-docker compose exec app amc auth
+docker compose exec app amc auth you@gmail.com
 ```
+
+Run it again for each other person, with their address. Dots in Gmail addresses, capitals and
+anything after a `+` do not matter. One Discord account can have several addresses.
 
 Then try it, and look at the profile from another account:
 
 ```bash
-docker compose exec app amc test-status "Dune: Part Two"
+docker compose exec app amc test-status you@gmail.com "Dune: Part Two"
 ```
 
 The account must share its activity and not be set to Invisible.
@@ -65,7 +73,7 @@ The account must share its activity and not be set to Invisible.
 ## Alerts by Discord DM (optional)
 
 The app's bot can message you when the Discord login is lost, the mailbox cannot be read, or an AMC
-email changed a ticket or was unclear. Docker does not tell you about any of these.
+email changed a ticket, was unclear, or was for someone who is not linked. Docker does not tell you about any of these.
 
 1. In the developer portal, open your app's **Bot** page. Choose **Reset Token** and copy it to
    `DISCORD_BOT_TOKEN`.
@@ -85,26 +93,36 @@ docker compose up -d
 docker compose exec app amc test-notify
 ```
 
-Alerts never include the movie or order. For another service, such as ntfy, set `NOTIFY_URL`.
+Alerts never include the movie, order or person. For another service, such as ntfy, set `NOTIFY_URL`.
 
 ## Commands
 
 Run these as `docker compose exec app amc <command>`.
 
-| Command                 | Effect                                             |
-| ----------------------- | -------------------------------------------------- |
-| `list`                  | Show stored tickets and their estimated end        |
-| `cancel <confirmation>` | Never show this ticket, for example after a refund |
-| `clear`                 | Clear the status and skip the current movie        |
-| `test-status <title>`   | Show a test status for 5 minutes                   |
-| `auth`                  | Link a Discord account, or link it again           |
-| `test-notify`           | Send yourself a test alert                         |
-| `health`                | Check the main loop and the Discord login          |
+| Command                         | Effect                                                          |
+| ------------------------------- | --------------------------------------------------------------- |
+| `people`                        | Show who is linked                                              |
+| `auth <email>`                  | Link an address to a Discord account, or link it again          |
+| `unlink <email>`                | Remove an address. The last one also deletes that Discord login |
+| `list`                          | Show stored tickets, their estimated end and whose they are     |
+| `assign <confirmation> <email>` | Move a ticket to another person                                 |
+| `cancel <confirmation>`         | Never show this ticket, for example after a refund              |
+| `restore <confirmation>`        | Undo a cancellation                                             |
+| `clear [email]`                 | Clear the status and skip the current movie                     |
+| `test-status [email] <title>`   | Show a test status for 5 minutes                                |
+| `test-notify`                   | Send yourself a test alert                                      |
+| `health`                        | Check the main loop and the Discord logins                      |
 
-Changes take effect within about a minute.
+`clear` and `test-status` need the email only when several accounts are linked. Changes take effect
+within about a minute.
 
 ## Good to know
 
+- A ticket belongs to the address AMC sent it to, or to whoever forwarded it by hand. Only linked
+  people can forward by hand.
+- A ticket for an address that is not linked is stored but not shown, and triggers an alert. It shows
+  up once you run `auth` for that address, or `assign` the ticket.
+- If one person books for a group, only the account linked to that person's address shows it.
 - The end is an estimate: showtime + 30 minutes of trailers + the runtime, or 150 minutes when TMDB
   has no runtime.
 - `THEATRE_TZ` applies to every theatre, so a movie booked in another time zone will be off.
@@ -117,7 +135,7 @@ Changes take effect within about a minute.
 - Discord crops images to a square, so posters are fitted into one by the free public service
   [wsrv.nl](https://wsrv.nl). It only sees the poster's public address.
 - Run only one copy.
-- The data volume and `.env` are secrets. The account owner can unlink the app at any time in Discord
+- The data volume and `.env` are secrets. Each account owner can unlink the app at any time in Discord
   under **User Settings → Authorized Apps**.
 
 ## Update
@@ -125,6 +143,9 @@ Changes take effect within about a minute.
 ```bash
 docker compose pull && docker compose up -d
 ```
+
+Versions before several accounts were supported did not know whose login they held. After updating
+from one, run `auth <email>` again, and `assign` any stored tickets.
 
 ## Development
 

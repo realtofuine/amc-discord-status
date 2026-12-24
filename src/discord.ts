@@ -43,7 +43,8 @@ export interface Options {
 	clientId: string;
 	/** Omit only for a test app with Public Client turned on. */
 	clientSecret?: string | undefined;
-	store: Store;
+	/** One account's stored login and session. */
+	account: ReturnType<Store["account"]>;
 	fetch?: typeof fetch;
 	sleep?: (ms: number) => Promise<unknown>;
 	now?: () => number;
@@ -96,9 +97,7 @@ export class Discord {
 			}
 			if (reply.status === 200) {
 				const tokens = this.#parseTokens(reply.body);
-				this.#o.store.set("tokens", tokens);
-				// A session made by an earlier account's login is not ours to update.
-				this.#o.store.set("session", undefined);
+				this.#o.account.set("tokens", tokens);
 				return String(reply.body.scope ?? "");
 			}
 			if (reply.status === 429) {
@@ -139,19 +138,20 @@ export class Discord {
 		if (reply.body.error === "invalid_grant") {
 			// Another process may have refreshed or logged in first.
 			if (this.#requireTokens().refreshToken !== old.refreshToken) return true;
-			this.#o.store.replaceTokens(old, undefined);
+			this.#o.account.replaceTokens(old, undefined);
 			throw new AuthorizationLost("Discord no longer accepts this login. Run auth again.");
 		}
 		if (reply.status !== 200) throw new DiscordError("Refreshing login", reply);
 		const next = this.#parseTokens(reply.body, old.refreshToken);
-		this.#o.store.replaceTokens(old, next);
+		this.#o.account.replaceTokens(old, next);
 		return next.refreshToken !== old.refreshToken;
 	}
 
-	async username(): Promise<string> {
+	async whoAmI(): Promise<{ id: string; username: string }> {
 		const reply = await this.#api("GET", "/users/@me");
 		if (reply.status !== 200) throw new DiscordError("Reading account", reply);
-		return String(reply.body.username);
+		if (typeof reply.body.id !== "string") throw new Error("Discord did not say who logged in.");
+		return { id: reply.body.id, username: String(reply.body.username) };
 	}
 
 	// --- Status ---
@@ -173,7 +173,7 @@ export class Discord {
 				},
 			],
 		};
-		const stored = this.#o.store.get("session");
+		const stored = this.#o.account.get("session");
 		const alive = stored && this.#o.now() - stored.updatedAt < SESSION_LIFETIME_MS;
 		let reply = await this.#api("POST", "/users/@me/headless-sessions", {
 			...payload,
@@ -181,7 +181,7 @@ export class Discord {
 		});
 		if (alive && (reply.status === 400 || reply.status === 404)) {
 			this.#o.log(`Stored session was rejected (HTTP ${reply.status}); creating a new one.`);
-			this.#o.store.set("session", undefined);
+			this.#o.account.set("session", undefined);
 			reply = await this.#api("POST", "/users/@me/headless-sessions", payload);
 		}
 		if (reply.status !== 200 && reply.status !== 201) {
@@ -190,7 +190,7 @@ export class Discord {
 		if (typeof reply.body.token !== "string") {
 			throw new Error(`Setting status: HTTP ${reply.status}, but no session token was returned.`);
 		}
-		this.#o.store.set("session", {
+		this.#o.account.set("session", {
 			token: reply.body.token,
 			status,
 			updatedAt: this.#o.now(),
@@ -199,7 +199,7 @@ export class Discord {
 
 	/** Does nothing if no status is up. */
 	async clearStatus(): Promise<void> {
-		const stored = this.#o.store.get("session");
+		const stored = this.#o.account.get("session");
 		if (!stored) return;
 		const reply = await this.#api("POST", "/users/@me/headless-sessions/delete", {
 			token: stored.token,
@@ -208,13 +208,13 @@ export class Discord {
 		if (!gone && (reply.status < 200 || reply.status > 299)) {
 			throw new DiscordError("Clearing status", reply);
 		}
-		this.#o.store.set("session", undefined);
+		this.#o.account.set("session", undefined);
 	}
 
 	// --- Requests ---
 
 	#requireTokens(): Tokens {
-		const tokens = this.#o.store.get("tokens");
+		const tokens = this.#o.account.get("tokens");
 		if (!tokens) throw new AuthorizationLost("Not logged in. Run auth first.");
 		return tokens;
 	}
@@ -260,7 +260,7 @@ export class Discord {
 			});
 			if (reply.status === 401) {
 				if (refreshed) {
-					this.#o.store.replaceTokens(this.#requireTokens(), undefined);
+					this.#o.account.replaceTokens(this.#requireTokens(), undefined);
 					throw new AuthorizationLost("Discord rejected the login. Run auth again.");
 				}
 				await this.refresh();

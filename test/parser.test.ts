@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { parseMessage } from "../src/mail.ts";
-import { htmlToText, isAllowedSender, isOrderSubject, parseOrder } from "../src/parser.ts";
+import { htmlToText, isOrderSubject, parseOrder } from "../src/parser.ts";
 
 const ZONE = "America/Chicago";
 const read = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
@@ -77,12 +77,8 @@ test.each([
 	expect(() => parseOrder(text, ZONE)).toThrow(/^(?!.*(Example|0123456789)).+$/);
 });
 
-test("subjects and senders", () => {
+test("subjects", () => {
 	expect(isOrderSubject("Your AMC Order Number 123 from 3/1/2030")).toBe(true);
 	expect(isOrderSubject("Fwd: Your AMC Order Number 123 from 3/1/2030")).toBe(true);
 	expect(isOrderSubject("Happy birthday from AMC")).toBe(false);
-	expect(isAllowedSender("noreply@email.amctheatres.com", [])).toBe(true);
-	expect(isAllowedSender("x@email.amctheatres.com.evil.test", [])).toBe(false);
-	expect(isAllowedSender("x@notamctheatres.com", [])).toBe(false);
-	expect(isAllowedSender("Me@Example.com", ["me@example.com"])).toBe(true);
 });

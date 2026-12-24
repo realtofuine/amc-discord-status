@@ -47,10 +47,3 @@ export function startDelayMinutes(): number {
 	if (start === "feature") return 30;
 	throw new Error("STATUS_START must be showtime or feature");
 }
-
-export function allowedForwarders(): string[] {
-	return (optional("ALLOWED_FORWARDERS") ?? "")
-		.split(",")
-		.map((address) => address.trim().toLowerCase())
-		.filter(Boolean);
-}

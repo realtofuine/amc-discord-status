@@ -11,7 +11,7 @@ function setup(
 	expiresIn = 7 * DAY,
 	clientSecret: string | undefined = "secret",
 ) {
-	const store = new Store(":memory:");
+	const store = new Store(":memory:").account("me");
 	store.set("tokens", {
 		accessToken: "a1",
 		refreshToken: "r1",
@@ -23,7 +23,7 @@ function setup(
 	const discord = new Discord({
 		clientId: "app",
 		clientSecret,
-		store,
+		account: store,
 		now: () => time,
 		sleep: async (ms) => {
 			waits.push(ms);
@@ -67,7 +67,6 @@ test("device login waits for approval, slows down when asked, and saves tokens",
 		[400, { error: "slow_down" }],
 		[200, granted],
 	]);
-	t.store.set("session", { token: "someone-elses", status: STATUS, updatedAt: 0 });
 	let url = "";
 	await t.discord.login((shown) => {
 		url = shown;
@@ -78,7 +77,6 @@ test("device login waits for approval, slows down when asked, and saves tokens",
 		accessToken: "a2",
 		refreshToken: "r2",
 	});
-	expect(t.store.get("session")?.token).toBeUndefined();
 	expect(t.calls[0]?.auth).toBe(`Basic ${btoa("app:secret")}`);
 });
 
@@ -228,4 +226,13 @@ test("the poster is included when there is one", async () => {
 	expect(JSON.parse(t.calls[0]?.body ?? "").activities[0].assets).toEqual({
 		large_image: "https://image.tmdb.org/t/p/w500/a.jpg",
 	});
+});
+
+test("reads who logged in", async () => {
+	const t = setup([
+		[200, { id: "42", username: "jo" }],
+		[200, {}],
+	]);
+	expect(await t.discord.whoAmI()).toEqual({ id: "42", username: "jo" });
+	await expect(t.discord.whoAmI()).rejects.toThrow("who logged in");
 });

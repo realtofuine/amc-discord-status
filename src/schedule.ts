@@ -7,6 +7,10 @@ export interface Showing {
 	runtimeMinutes: number | null;
 	runtimeCheckedAt: number | null;
 	posterUrl: string | null;
+	/** The booking's address in the form emailKey gives, or null if unknown. */
+	email: string | null;
+	/** The Discord account linked to that address, if any. */
+	account: string | null;
 	cancelled: boolean;
 }
 

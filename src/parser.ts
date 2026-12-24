@@ -18,11 +18,6 @@ export function isOrderSubject(subject: string): boolean {
 	return /\bAMC Order Number\b/i.test(subject);
 }
 
-export function isAllowedSender(address: string, forwarders: readonly string[]): boolean {
-	const sender = address.trim().toLowerCase();
-	return /@(?:[a-z0-9-]+\.)*amctheatres\.com$/.test(sender) || forwarders.includes(sender);
-}
-
 export function htmlToText(html: string): string {
 	return html
 		.replace(/<(style|script|head)\b[\s\S]*?<\/\1\s*>/gi, "\n")

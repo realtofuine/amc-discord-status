@@ -8,7 +8,8 @@ result and is kept current. This file records the reasoning.
 ## Goal
 
 When a movie I booked at AMC is playing, show "Watching <movie>" on Discord, then
-clear it afterwards. Personal use, one Discord account. Ships as a Docker image built
+clear it afterwards. Personal use, for a few people:
+each email address is matched to its own Discord account. Ships as a Docker image built
 by GitHub Actions and runs on an always-on server.
 
 ## Architecture
@@ -178,11 +179,20 @@ Reserved Seats: A1
 - Use `THEATRE_TZ`, default `America/Chicago`. One zone applies to every theatre, so a
   booking made while travelling will be off.
 - Store only: confirmation number (unique key), order number, title, start time in UTC, cancelled
-  flag.
+  flag, and the booking's email address.
 - Do not store or log seats, payment details, Stubs numbers or QR codes.
-- **Accept only allowed senders [changed]:** AMC, plus `ALLOWED_FORWARDERS` for manual
+- **Accept only allowed senders [changed]:** AMC, plus linked addresses for manual
   forwards. Otherwise anyone who learns the address could put text on your profile.
   A From header can be faked, so also keep the address private.
+
+### Whose ticket it is [changed]
+
+- Forwarded by a filter: the original recipient in `To`, or else the first address in
+  `X-Forwarded-For`. Forwarded by hand: the sender.
+- Compare addresses without capitals or `+tags`, and for Gmail without dots.
+- Look up the Discord account when showing the status, not when saving, so linking an address
+  later also covers tickets that are already stored. Alert when an address is not linked.
+- Keep login, session, retries and alerts separate for each Discord account.
 
 ### Mail handling [changed]
 
@@ -236,19 +246,22 @@ Reserved Seats: A1
 
 Docker does **not** restart or notify on "unhealthy". Send an optional Discord DM from the app's bot, or a POST to `NOTIFY_URL` (such as
 an ntfy topic) that gets one message when authorization is lost, IMAP login fails, or an
-order cannot be parsed. Never include the movie, order details or tokens.
+order cannot be parsed. Never include the movie, order details, person or tokens.
 
 ## Phase 5: Commands
 
 | Command                 | Effect                                                                               |
 | ----------------------- | ------------------------------------------------------------------------------------ |
 | `run` (default)         | Main loop                                                                            |
-| `auth`                  | Device login; safe while `run` is active                                             |
+| `auth <email>`          | Device login; safe while `run` is active                                             |
 | `list`                  | Showings with local start and end                                                    |
 | `cancel <confirmation>` | Cancel a showing                                                                     |
 | `clear`                 | Clear the status and hide the current showing, so the next check does not restore it |
 | `test-status <title>`   | Show a test status for 5 minutes                                                     |
 | `health`                | Used by `HEALTHCHECK`                                                                |
+
+Also `people`, `unlink`, `assign`, `restore` and `test-notify`; see the README. With several accounts,
+`clear` and `test-status` need an email address.
 
 `cancel`, `restore`, `clear` and `test-status` take effect at the next one-minute check.
 
@@ -275,7 +288,7 @@ docker compose up -d
 ```
 
 ```bash
-docker compose exec app amc auth
+docker compose exec app amc auth you@gmail.com
 ```
 
 Update:
@@ -295,7 +308,6 @@ DISCORD_CLIENT_SECRET=
 IMAP_HOST=imap.gmail.com
 IMAP_USER=
 IMAP_PASSWORD=
-ALLOWED_FORWARDERS=
 TMDB_API_KEY=
 THEATRE_TZ=America/Chicago
 STATUS_START=showtime
@@ -359,8 +371,8 @@ Use a fake clock and a fake Discord server.
 
 ## Decisions
 
-- **Account:** someone else's Discord account. The owner links it themselves with `auth`,
-  which prints the linked username to confirm it is the right one.
+- **Account:** several, each matched to an email address. Each owner approves their own link with
+  `auth`, which prints the linked username to confirm it is the right one.
 - **Start:** the listed showtime.
 - **Repo and image:** public. Never commit names, real emails or `.env`.
 - **Host:** an always-on server. The image covers amd64 and arm64.

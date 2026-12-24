@@ -20,6 +20,8 @@ const showing = (confirmation: string, orderNumber: string | null = ORDER) => ({
 	runtimeMinutes: null,
 	runtimeCheckedAt: null,
 	posterUrl: null,
+	email: null,
+	account: null,
 	cancelled: false,
 });
 const decide = (subject: string, body: string, showings = [showing("0123456789")]) =>
@@ -77,6 +79,7 @@ test("a change email is applied once, end to end, and never throws a ticket away
 	const store = new Store(":memory:");
 	const options = {
 		zone: ZONE,
+		isLinked: () => false,
 		save: store.saveTickets.bind(store),
 		showings: store.showings.bind(store),
 		isChangeApplied: store.isChangeApplied.bind(store),
@@ -86,12 +89,15 @@ test("a change email is applied once, end to end, and never throws a ticket away
 	const send = (subject: string, body: string, id: string) =>
 		handleMessage(
 			Buffer.from(`Content-Type: text/plain; charset=utf-8\r\n\r\n${body}`),
-			subject,
-			id,
+			{ from: "jo@example.com", subject, messageId: id },
 			options,
 		);
-	expect(await send(`Your AMC Order Number ${ORDER}`, order, "a")).toBe("order");
-	expect(store.showings()[0]).toMatchObject({ orderNumber: ORDER, start: OLD });
+	expect(await send(`Your AMC Order Number ${ORDER}`, order, "a")).toBe("unlinked");
+	expect(store.showings()[0]).toMatchObject({
+		orderNumber: ORDER,
+		start: OLD,
+		email: "jo@example.com",
+	});
 
 	const moved = `Order ${ORDER}: was 1:45 PM 3/5/2030, now 7:30 PM 3/6/2030`;
 	expect(await send("Rescheduled", moved, "b")).toBe("change");
