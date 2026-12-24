@@ -3,6 +3,8 @@ import { DateTime } from "luxon";
 
 export interface Ticket {
 	confirmation: string;
+	/** Refund emails may name only the order. */
+	orderNumber: string | null;
 	title: string;
 	/** Listed showtime, Unix milliseconds. */
 	start: number;
@@ -28,7 +30,7 @@ export function htmlToText(html: string): string {
 		.replace(/<[^>]*>/g, "");
 }
 
-function toLines(text: string): string[] {
+export function toLines(text: string): string[] {
 	return decodeHTML(text)
 		.replace(/<?https?:\/\/[^\s>]+>?/g, "")
 		.replace(INVISIBLE, "")
@@ -53,6 +55,10 @@ export function parseOrder(text: string, zone: string): Ticket[] {
 	const starts = lines.flatMap((line, index) => (CONFIRMATION.test(line) ? [index] : []));
 	if (starts.length === 0) throw new Error("no ticket confirmation number found");
 
+	const orderLine = lines.findIndex((line) => /^Order Number\s*:?/i.test(line));
+	const orderNumber =
+		`${lines[orderLine] ?? ""} ${lines[orderLine + 1] ?? ""}`.match(/\d{6,}/)?.[0] ?? null;
+
 	const tickets = starts.map((start, i) => {
 		const block = lines.slice(start, starts[i + 1]);
 		const inline = CONFIRMATION.exec(block[0] ?? "")?.[1];
@@ -74,7 +80,7 @@ export function parseOrder(text: string, zone: string): Ticket[] {
 			{ zone, locale: "en-US" },
 		);
 		if (!at.isValid) throw new Error("showtime is not a valid date");
-		return { confirmation, title, start: at.toMillis() };
+		return { confirmation, orderNumber, title, start: at.toMillis() };
 	});
 
 	const outside = lines.slice(0, starts[0]).some((line) => SHOWTIME.test(line));

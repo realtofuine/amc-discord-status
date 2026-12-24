@@ -1,16 +1,19 @@
 import { beforeEach, expect, test } from "vitest";
 import { App, healthProblem } from "../src/app.ts";
 import { AuthorizationLost, DiscordError } from "../src/discord.ts";
+import type { MailResult } from "../src/mail.ts";
 import { Notifier } from "../src/notify.ts";
 import { activeShowing, endOf } from "../src/schedule.ts";
 import { type Status, Store } from "../src/store.ts";
 
 const MIN = 60_000;
+const NOTHING: MailResult = { unclear: 0, changed: 0 };
 const POSTER = "https://image.tmdb.org/t/p/w500/a.jpg";
 const START = Date.parse("2030-03-06T05:15:00Z"); // 11:15 PM in Chicago: crosses midnight.
 const END = START + (30 + 120) * MIN;
 const ticket = (confirmation: string, title: string, start = START) => ({
 	confirmation,
+	orderNumber: null,
 	title,
 	start,
 });
@@ -21,7 +24,7 @@ let calls: string[];
 let shown: Status[];
 let alerts: string[];
 let discordError: Error | undefined;
-let mail: () => Promise<number>;
+let mail: () => Promise<MailResult>;
 let app: App;
 
 function newApp(startDelayMinutes = 0) {
@@ -66,7 +69,7 @@ beforeEach(() => {
 	shown = [];
 	alerts = [];
 	discordError = undefined;
-	mail = async () => 0;
+	mail = async () => NOTHING;
 	app = newApp();
 });
 
@@ -92,14 +95,14 @@ test("schedule boundaries, cancellation, overlap, fallback runtime and delayed s
 	expect(activeShowing(all, START + 30 * MIN, 30)?.title).toBe("First");
 	expect(endOf({ start: START, runtimeMinutes: null })).toBe(START + 180 * MIN);
 	expect(activeShowing(all, START + 240 * MIN)).toBeUndefined();
-	store.cancel("2");
+	store.setCancelled("2", true);
 	expect(activeShowing(store.showings(), START + 60 * MIN)?.title).toBe("First");
 });
 
 test("cancelling during the movie clears it, and re-reading the email does not undo that", async () => {
 	store.saveTickets([ticket("1", "Movie")]);
 	await at(START);
-	store.cancel("1");
+	store.setCancelled("1", true);
 	store.saveTickets([ticket("1", "Movie", START + MIN)]);
 	await at(START + MIN);
 	await at(START + 2 * MIN);
@@ -143,7 +146,7 @@ test("a mail outage does not stop the status, alerts once, and recovers", async 
 	expect(alerts).toHaveLength(1);
 	await at(START);
 	expect(calls).toEqual(["set Movie"]);
-	mail = async () => 0;
+	mail = async () => NOTHING;
 	now += 24 * 60 * MIN;
 	await app.mailStep();
 	expect(store.isAlerted("mail")).toBe(false);
@@ -180,14 +183,15 @@ test("waits as long as Discord asks", async () => {
 	expect(calls).toEqual(["set Movie"]);
 });
 
-test("unreadable orders alert without details, and old showings are removed", async () => {
-	mail = async () => 1;
+test("unclear and changed bookings alert without details, and old showings are removed", async () => {
+	mail = async () => ({ unclear: 1, changed: 1 });
 	store.saveTickets([ticket("1", "Movie")]);
 	await app.mailStep();
 	expect(alerts).toEqual([
-		"AMC status: An AMC order email could not be read. See the Parse-Failed folder.",
+		"AMC status: A ticket was cancelled or moved because of an AMC email. Run list to check.",
+		"AMC status: An AMC email was not clear, so nothing was changed. See the Parse-Failed folder.",
 	]);
-	mail = async () => 0;
+	mail = async () => NOTHING;
 	now = END + 7 * 24 * 60 * MIN;
 	await app.mailStep();
 	expect(store.showings()).toHaveLength(1);

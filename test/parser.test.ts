@@ -13,6 +13,7 @@ test("reads a ticket, keeping the leading zero and decoding the title", () => {
 	expect(parseOrder(order, ZONE)).toEqual([
 		{
 			confirmation: "0123456789",
+			orderNumber: "1234567890",
 			title: "Example & Movie: Part 2",
 			start: Date.parse("2030-03-05T19:45:00Z"),
 		},

@@ -1,5 +1,6 @@
 export interface Showing {
 	confirmation: string;
+	orderNumber: string | null;
 	title: string;
 	/** Listed showtime, Unix milliseconds. */
 	start: number;

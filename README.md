@@ -25,8 +25,8 @@ container opens no ports.
    later cancels the app password.
 2. In your own Gmail, open **Settings → Forwarding and POP/IMAP** and add the new address. Confirm
    it from the email that arrives in the new mailbox.
-3. Create a filter with From `noreply@email.amctheatres.com` and Subject `AMC Order Number`. Choose
-   **Forward it to** the new address and **Never send it to Spam**.
+3. Create a filter with From `noreply@email.amctheatres.com` and nothing else. Choose **Forward it
+   to** the new address and **Never send it to Spam**.
 4. In the new mailbox, create the same filter with only **Never send it to Spam**.
 
 ### 3. TMDB
@@ -66,14 +66,14 @@ The account must share its activity and not be set to Invisible.
 
 Run these as `docker compose exec app amc <command>`.
 
-| Command                 | Effect                                                                 |
-| ----------------------- | ---------------------------------------------------------------------- |
-| `list`                  | Show stored tickets and their estimated end                            |
-| `cancel <confirmation>` | Never show this ticket. Refunds are not detected, so use this for them |
-| `clear`                 | Clear the status and skip the current movie                            |
-| `test-status <title>`   | Show a test status for 5 minutes                                       |
-| `auth`                  | Link a Discord account, or link it again                               |
-| `health`                | Check the main loop and the Discord login                              |
+| Command                 | Effect                                             |
+| ----------------------- | -------------------------------------------------- |
+| `list`                  | Show stored tickets and their estimated end        |
+| `cancel <confirmation>` | Never show this ticket, for example after a refund |
+| `clear`                 | Clear the status and skip the current movie        |
+| `test-status <title>`   | Show a test status for 5 minutes                   |
+| `auth`                  | Link a Discord account, or link it again           |
+| `health`                | Check the main loop and the Discord login          |
 
 Changes take effect within about a minute.
 
@@ -84,7 +84,11 @@ Changes take effect within about a minute.
 - `THEATRE_TZ` applies to every theatre, so a movie booked in another time zone will be off.
 - The status follows the ticket, whether or not anyone went.
 - Set `NOTIFY_URL` to hear about problems. Docker does not alert you about an unhealthy container.
-- Emails that cannot be read go to `Parse-Failed`. Other mail is left alone.
+- Refund and cancellation emails cancel the matching ticket, and reschedule emails move it. **This is a
+  best guess**, because no real example was available. If an email is unclear, such as a partial
+  refund, nothing changes. Check with `list`, and fix mistakes with `cancel` or `restore`.
+- Emails that are unclear or cannot be read go to `Parse-Failed` and trigger an alert. Mail that is not
+  about an order is left alone.
 - Discord crops images to a square, so posters are fitted into one by the free public service
   [wsrv.nl](https://wsrv.nl). It only sees the poster's public address.
 - Run only one copy.

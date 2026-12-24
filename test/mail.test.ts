@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { ImapFlow } from "imapflow";
 import { expect, test } from "vitest";
 import { type MailOptions, pollMail } from "../src/mail.ts";
-import type { Ticket } from "../src/parser.ts";
+import { Store } from "../src/store.ts";
 
 // Needs a disposable IMAP server that accepts any login, such as GreenMail:
 // docker run -p 3143:3143 -e GREENMAIL_OPTS="-Dgreenmail.setup.test.imap
@@ -10,7 +10,7 @@ import type { Ticket } from "../src/parser.ts";
 const host = process.env.IMAP_TEST_HOST;
 
 test.skipIf(!host)("files each email correctly on a real IMAP server", async () => {
-	const saved: Ticket[] = [];
+	const store = new Store(":memory:");
 	const options: MailOptions = {
 		host: host ?? "",
 		port: 3143,
@@ -19,7 +19,10 @@ test.skipIf(!host)("files each email correctly on a real IMAP server", async () 
 		password: "x",
 		zone: "America/Chicago",
 		forwarders: ["me@example.com"],
-		save: (tickets) => saved.push(...tickets),
+		save: (tickets) => store.saveTickets(tickets),
+		showings: () => store.showings(),
+		isChangeApplied: (id) => store.isChangeApplied(id),
+		applyChange: (id, action) => store.applyChange(id, action, Date.now()),
 		log: () => {},
 	};
 	const client = new ImapFlow({
@@ -41,17 +44,19 @@ test.skipIf(!host)("files each email correctly on a real IMAP server", async () 
 	await add("me@example.com", "Fwd: Your AMC Order Number 2", order);
 	await add("stranger@example.com", "Your AMC Order Number 3", order);
 	await add(amc, "Your AMC Order Number 4", "A new layout");
+	await add(amc, "Your AMC refund", "Order Number: 1234567890");
+	await add("stranger@example.com", "Refund", "Not AMC");
 	await add(amc, "Happy birthday", "Free popcorn");
 
-	expect(await pollMail(options)).toBe(1);
-	expect(saved.map((t) => t.confirmation)).toEqual(["0123456789", "0123456789"]);
-	expect(await pollMail(options)).toBe(0);
+	expect(await pollMail(options)).toEqual({ unclear: 1, changed: 1 });
+	expect(store.showings()).toMatchObject([{ confirmation: "0123456789", cancelled: true }]);
+	expect(await pollMail(options)).toEqual({ unclear: 0, changed: 0 });
 
 	const counts: Record<string, number | undefined> = {};
 	for (const path of ["INBOX", "Processed", "Parse-Failed", "Ignored"]) {
 		const status = await client.status(path, { messages: true });
 		counts[path] = status ? status.messages : undefined;
 	}
-	expect(counts).toEqual({ INBOX: 1, Processed: 2, "Parse-Failed": 1, Ignored: 1 });
+	expect(counts).toEqual({ INBOX: 2, Processed: 3, "Parse-Failed": 1, Ignored: 1 });
 	await client.logout();
 });

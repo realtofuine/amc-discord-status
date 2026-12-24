@@ -1,4 +1,5 @@
 import { AuthorizationLost, type Discord, DiscordError } from "./discord.ts";
+import type { MailResult } from "./mail.ts";
 import type { Notifier } from "./notify.ts";
 import { activeShowing, endOf } from "./schedule.ts";
 import type { Status, Store, TestStatus } from "./store.ts";
@@ -15,8 +16,7 @@ export interface AppOptions {
 	store: Store;
 	discord: Pick<Discord, "keepLoginFresh" | "setStatus" | "clearStatus">;
 	notifier: Notifier;
-	/** Returns the number of order emails that could not be read. */
-	pollMail: () => Promise<number>;
+	pollMail: () => Promise<MailResult>;
 	lookUp: (title: string, start: number) => Promise<MovieInfo | null>;
 	startDelayMinutes: number;
 	now?: () => number;
@@ -109,12 +109,19 @@ export class App {
 		const { store, notifier, now, log } = this.#o;
 		if (now() >= this.#mailRetryAt) {
 			try {
-				const failed = await this.#o.pollMail();
+				const { unclear, changed } = await this.#o.pollMail();
 				if (this.#mailFailures > 0) log("Email is working again.");
 				this.#mailFailures = 0;
 				notifier.resolved("mail");
-				if (failed > 0) {
-					await notifier.send("An AMC order email could not be read. See the Parse-Failed folder.");
+				if (changed > 0) {
+					await notifier.send(
+						"A ticket was cancelled or moved because of an AMC email. Run list to check.",
+					);
+				}
+				if (unclear > 0) {
+					await notifier.send(
+						"An AMC email was not clear, so nothing was changed. See the Parse-Failed folder.",
+					);
 				}
 			} catch (error) {
 				this.#mailFailures++;

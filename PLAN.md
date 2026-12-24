@@ -44,7 +44,7 @@ AMC order email → Gmail filter forwards it to a dedicated mailbox
    which blocks app passwords), and create an app password. IMAP is always on in personal
    Gmail. Changing the account password revokes the app password.
 4. In the source mailbox, add the forwarding address and confirm it. Then create a filter
-   `from:noreply@email.amctheatres.com subject:"AMC Order Number"` → forward, and tick
+   `from:noreply@email.amctheatres.com` → forward (all of it, so refund emails arrive too), and tick
    **Never send to Spam**. Add the same never-spam filter in the dedicated mailbox.
 5. Get a free TMDB API key.
 6. Create a GitHub repo.
@@ -177,7 +177,8 @@ Reserved Seats: A1
 - Keep confirmation numbers as **text**: they can start with 0.
 - Use `THEATRE_TZ`, default `America/Chicago`. One zone applies to every theatre, so a
   booking made while travelling will be off.
-- Store only: confirmation number (unique key), title, start time in UTC, cancelled flag.
+- Store only: confirmation number (unique key), order number, title, start time in UTC, cancelled
+  flag.
 - Do not store or log seats, payment details, Stubs numbers or QR codes.
 - **Accept only allowed senders [changed]:** AMC, plus `ALLOWED_FORWARDERS` for manual
   forwards. Otherwise anyone who learns the address could put text on your profile.
@@ -249,8 +250,11 @@ order cannot be parsed. Never include the movie, order details or tokens.
 | `test-status <title>`   | Show a test status for 5 minutes                                                     |
 | `health`                | Used by `HEALTHCHECK`                                                                |
 
-`cancel`, `clear` and `test-status` take effect at the next one-minute check. Cancelling is
-manual because the format of refund emails is unknown.
+`cancel`, `restore`, `clear` and `test-status` take effect at the next one-minute check.
+
+Refund, cancellation and reschedule emails are also applied automatically as a best guess: match a
+known order or confirmation number, and do nothing when the meaning is unclear. Revisit
+`src/changes.ts` once a real example exists.
 
 ## Phase 6: Docker
 

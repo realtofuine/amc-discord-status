@@ -15,6 +15,7 @@ const HELP = `Commands
   auth                    Link a Discord account
   list                    Show stored tickets
   cancel <confirmation>   Never show this ticket
+  restore <confirmation>  Undo a cancellation
   clear                   Clear the status and skip the current movie
   test-status <title>     Show a test status for 5 minutes
   health                  Check the main loop and the Discord login`;
@@ -65,6 +66,9 @@ async function run(store: Store): Promise<void> {
 				zone,
 				forwarders,
 				save: (tickets) => store.saveTickets(tickets),
+				showings: () => store.showings(),
+				isChangeApplied: (id) => store.isChangeApplied(id),
+				applyChange: (id, action) => store.applyChange(id, action, Date.now()),
 			}),
 	});
 	console.log("Started.");
@@ -96,7 +100,7 @@ async function main([command = "run", ...args]: string[]): Promise<void> {
 		console.log(HELP);
 		return;
 	}
-	const known = ["run", "auth", "list", "cancel", "clear", "test-status", "health"];
+	const known = ["run", "auth", "list", "cancel", "restore", "clear", "test-status", "health"];
 	if (!known.includes(command)) throw new Error(`Unknown command: ${command}\n\n${HELP}`);
 
 	const store = new Store(optional("DB_PATH") ?? "data/state.db");
@@ -112,17 +116,18 @@ async function main([command = "run", ...args]: string[]): Promise<void> {
 			console.log(`Linked Discord account: ${await discord.username()}`);
 		} else if (command === "list") {
 			list(store);
-		} else if (command === "cancel") {
+		} else if (command === "cancel" || command === "restore") {
 			const [confirmation] = args;
-			if (!confirmation) throw new Error("Usage: cancel <confirmation>. See list for numbers.");
-			if (!store.cancel(confirmation)) throw new Error("No ticket has that confirmation number.");
-			console.log(`Cancelled. ${SOON}`);
+			if (!confirmation) throw new Error(`Usage: ${command} <confirmation>. See list for numbers.`);
+			if (!store.setCancelled(confirmation, command === "cancel"))
+				throw new Error("No ticket has that confirmation number.");
+			console.log(`${command === "cancel" ? "Cancelled" : "Restored"}. ${SOON}`);
 		} else if (command === "clear") {
 			store.set("test_status", undefined);
 			for (;;) {
 				const showing = activeShowing(store.showings(), Date.now());
 				if (!showing) break;
-				store.cancel(showing.confirmation);
+				store.setCancelled(showing.confirmation, true);
 			}
 			console.log(`Clearing. ${SOON}`);
 		} else if (command === "test-status") {

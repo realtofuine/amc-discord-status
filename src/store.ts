@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import type { Action } from "./changes.ts";
 import type { Ticket } from "./parser.ts";
 import type { Showing } from "./schedule.ts";
 import type { MovieInfo } from "./tmdb.ts";
@@ -51,12 +52,17 @@ export class Store {
 			CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 			CREATE TABLE IF NOT EXISTS showings (
 				confirmation TEXT PRIMARY KEY,
+				order_number TEXT,
 				title TEXT NOT NULL,
 				start INTEGER NOT NULL,
 				runtime_minutes INTEGER,
 				runtime_checked_at INTEGER,
 				poster_url TEXT,
 				cancelled INTEGER NOT NULL DEFAULT 0
+			) STRICT;
+			CREATE TABLE IF NOT EXISTS applied_changes (
+				message_id TEXT PRIMARY KEY,
+				at INTEGER NOT NULL
 			) STRICT;
 		`);
 	}
@@ -117,6 +123,7 @@ export class Store {
 			.all()
 			.map((row) => ({
 				confirmation: String(row.confirmation),
+				orderNumber: row.order_number === null ? null : String(row.order_number),
 				title: String(row.title),
 				start: Number(row.start),
 				runtimeMinutes: row.runtime_minutes === null ? null : Number(row.runtime_minutes),
@@ -129,7 +136,7 @@ export class Store {
 	/** Safe to repeat. A new title or time drops the old runtime; a cancellation is kept. */
 	saveTickets(tickets: readonly Ticket[]): void {
 		const save = this.#db.prepare(`
-			INSERT INTO showings (confirmation, title, start) VALUES (?, ?, ?)
+			INSERT INTO showings (confirmation, order_number, title, start) VALUES (?, ?, ?, ?)
 			ON CONFLICT (confirmation) DO UPDATE SET
 				title = excluded.title, start = excluded.start,
 				runtime_minutes = NULL, runtime_checked_at = NULL, poster_url = NULL
@@ -137,7 +144,7 @@ export class Store {
 		`);
 		this.#db.exec("BEGIN IMMEDIATE");
 		try {
-			for (const t of tickets) save.run(t.confirmation, t.title, t.start);
+			for (const t of tickets) save.run(t.confirmation, t.orderNumber, t.title, t.start);
 			this.#db.exec("COMMIT");
 		} catch (error) {
 			this.#db.exec("ROLLBACK");
@@ -160,10 +167,41 @@ export class Store {
 			);
 	}
 
-	cancel(confirmation: string): boolean {
+	isChangeApplied(messageId: string): boolean {
+		return (
+			this.#db.prepare("SELECT 1 FROM applied_changes WHERE message_id = ?").get(messageId) !==
+			undefined
+		);
+	}
+
+	/** Remembers the email, because reading a reschedule twice could undo it. */
+	applyChange(messageId: string, action: Action, now: number): void {
+		this.#db.exec("BEGIN IMMEDIATE");
+		try {
+			if ("cancel" in action) {
+				for (const confirmation of action.cancel) this.setCancelled(confirmation, true);
+			} else {
+				this.#db
+					.prepare("UPDATE showings SET start = ? WHERE confirmation = ?")
+					.run(action.start, action.move);
+			}
+			this.#db
+				.prepare("DELETE FROM applied_changes WHERE at < ?")
+				.run(now - 90 * 24 * 60 * 60 * 1000);
+			this.#db
+				.prepare("INSERT OR IGNORE INTO applied_changes (message_id, at) VALUES (?, ?)")
+				.run(messageId, now);
+			this.#db.exec("COMMIT");
+		} catch (error) {
+			this.#db.exec("ROLLBACK");
+			throw error;
+		}
+	}
+
+	setCancelled(confirmation: string, cancelled: boolean): boolean {
 		const result = this.#db
-			.prepare("UPDATE showings SET cancelled = 1 WHERE confirmation = ?")
-			.run(confirmation);
+			.prepare("UPDATE showings SET cancelled = ? WHERE confirmation = ?")
+			.run(cancelled ? 1 : 0, confirmation);
 		return Number(result.changes) === 1;
 	}
 
