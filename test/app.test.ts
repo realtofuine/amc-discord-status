@@ -47,7 +47,7 @@ function newApp(startDelayMinutes = 0) {
 				})(),
 			clearStatus: act("clear", () => store.set("session", undefined)),
 		},
-		notifier: new Notifier(store, "https://alerts.test", async (_url, init) => {
+		notifier: new Notifier(store, { url: "https://alerts.test" }, async (_url, init) => {
 			alerts.push(String(init?.body));
 			return new Response();
 		}),

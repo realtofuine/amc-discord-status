@@ -62,6 +62,31 @@ docker compose exec app amc test-status "Dune: Part Two"
 
 The account must share its activity and not be set to Invisible.
 
+## Alerts by Discord DM (optional)
+
+The app's bot can message you when the Discord login is lost, the mailbox cannot be read, or an AMC
+email changed a ticket or was unclear. Docker does not tell you about any of these.
+
+1. In the developer portal, open your app's **Bot** page. Choose **Reset Token** and copy it to
+   `DISCORD_BOT_TOKEN`.
+2. A bot can only message people it shares a server with. Make a private server for just you and the
+   bot, then open this link with your client ID filled in. The bot needs no permissions.
+   `https://discord.com/oauth2/authorize?client_id=YOUR_CLIENT_ID&scope=bot&permissions=0`
+3. In Discord, turn on **User Settings → Advanced → Developer Mode**. Right-click your own name, choose
+   **Copy User ID**, and put it in `NOTIFY_DISCORD_USER_ID`. This is whoever should get the alerts, not
+   necessarily the linked account.
+4. Apply the settings and send a test:
+
+```bash
+docker compose up -d
+```
+
+```bash
+docker compose exec app amc test-notify
+```
+
+Alerts never include the movie or order. For another service, such as ntfy, set `NOTIFY_URL`.
+
 ## Commands
 
 Run these as `docker compose exec app amc <command>`.
@@ -73,6 +98,7 @@ Run these as `docker compose exec app amc <command>`.
 | `clear`                 | Clear the status and skip the current movie        |
 | `test-status <title>`   | Show a test status for 5 minutes                   |
 | `auth`                  | Link a Discord account, or link it again           |
+| `test-notify`           | Send yourself a test alert                         |
 | `health`                | Check the main loop and the Discord login          |
 
 Changes take effect within about a minute.
@@ -83,7 +109,6 @@ Changes take effect within about a minute.
   has no runtime.
 - `THEATRE_TZ` applies to every theatre, so a movie booked in another time zone will be off.
 - The status follows the ticket, whether or not anyone went.
-- Set `NOTIFY_URL` to hear about problems. Docker does not alert you about an unhealthy container.
 - Refund and cancellation emails cancel the matching ticket, and reschedule emails move it. **This is a
   best guess**, because no real example was available. If an email is unclear, such as a partial
   refund, nothing changes. Check with `list`, and fix mistakes with `cancel` or `restore`.

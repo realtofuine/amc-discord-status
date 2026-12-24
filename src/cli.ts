@@ -2,7 +2,14 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { DateTime } from "luxon";
 import { App, healthProblem } from "./app.ts";
-import { allowedForwarders, optional, required, startDelayMinutes, theatreZone } from "./config.ts";
+import {
+	allowedForwarders,
+	notifyTargets,
+	optional,
+	required,
+	startDelayMinutes,
+	theatreZone,
+} from "./config.ts";
 import { Discord } from "./discord.ts";
 import { pollMail } from "./mail.ts";
 import { Notifier } from "./notify.ts";
@@ -18,6 +25,7 @@ const HELP = `Commands
   restore <confirmation>  Undo a cancellation
   clear                   Clear the status and skip the current movie
   test-status <title>     Show a test status for 5 minutes
+  test-notify             Send yourself a test alert
   health                  Check the main loop and the Discord login`;
 
 /** `run` is the only process that updates Discord; other commands leave it instructions. */
@@ -55,7 +63,7 @@ async function run(store: Store): Promise<void> {
 	const app = new App({
 		store,
 		discord: discordClient(store, stop.signal),
-		notifier: new Notifier(store, optional("NOTIFY_URL")),
+		notifier: new Notifier(store, notifyTargets()),
 		lookUp: (title, start) => tmdb.lookUp(title, start),
 		startDelayMinutes: startDelayMinutes(),
 		pollMail: () =>
@@ -100,7 +108,17 @@ async function main([command = "run", ...args]: string[]): Promise<void> {
 		console.log(HELP);
 		return;
 	}
-	const known = ["run", "auth", "list", "cancel", "restore", "clear", "test-status", "health"];
+	const known = [
+		"run",
+		"auth",
+		"list",
+		"cancel",
+		"restore",
+		"clear",
+		"test-status",
+		"test-notify",
+		"health",
+	];
 	if (!known.includes(command)) throw new Error(`Unknown command: ${command}\n\n${HELP}`);
 
 	const store = new Store(optional("DB_PATH") ?? "data/state.db");
@@ -147,6 +165,13 @@ async function main([command = "run", ...args]: string[]): Promise<void> {
 				posterUrl: movie?.posterUrl ?? null,
 			});
 			console.log(`Test status requested for 5 minutes. ${SOON}`);
+		} else if (command === "test-notify") {
+			const targets = notifyTargets();
+			if (!targets.discord && !targets.url) throw new Error("No alerts are set up in .env.");
+			if (!(await new Notifier(store, targets).send("This is a test alert."))) {
+				throw new Error("The test alert was not sent.");
+			}
+			console.log("Test alert sent.");
 		} else {
 			const problem = healthProblem(store, Date.now());
 			if (problem) throw new Error(problem);

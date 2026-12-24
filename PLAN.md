@@ -234,7 +234,7 @@ Reserved Seats: A1
 
 ### Alerts [changed]
 
-Docker does **not** restart or notify on "unhealthy". Add an optional `NOTIFY_URL` (such as
+Docker does **not** restart or notify on "unhealthy". Send an optional Discord DM from the app's bot, or a POST to `NOTIFY_URL` (such as
 an ntfy topic) that gets one message when authorization is lost, IMAP login fails, or an
 order cannot be parsed. Never include the movie, order details or tokens.
 

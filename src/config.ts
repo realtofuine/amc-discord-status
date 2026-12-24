@@ -1,4 +1,5 @@
 import { IANAZone } from "luxon";
+import type { NotifyTargets } from "./notify.ts";
 
 /** Empty values in .env count as missing. */
 export function optional(name: string): string | undefined {
@@ -16,6 +17,21 @@ export function required<const Names extends readonly string[]>(
 		Names[number],
 		string
 	>;
+}
+
+export function notifyTargets(): NotifyTargets {
+	const botToken = optional("DISCORD_BOT_TOKEN");
+	const userId = optional("NOTIFY_DISCORD_USER_ID");
+	if (Boolean(botToken) !== Boolean(userId)) {
+		throw new Error("Set both DISCORD_BOT_TOKEN and NOTIFY_DISCORD_USER_ID, or neither.");
+	}
+	if (userId && !/^\d{15,20}$/.test(userId)) {
+		throw new Error("NOTIFY_DISCORD_USER_ID must be the numeric user ID, not the username.");
+	}
+	return {
+		discord: botToken && userId ? { botToken, userId } : undefined,
+		url: optional("NOTIFY_URL"),
+	};
 }
 
 export function theatreZone(): string {
