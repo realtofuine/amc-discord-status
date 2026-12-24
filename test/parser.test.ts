@@ -36,6 +36,16 @@ test("reads a manually forwarded, quoted, bold copy", () => {
 	expect(parseOrder(forwarded, ZONE)[0]?.title).toBe("Example & Movie: Part 2");
 });
 
+test.each([
+	["after the title", "Example &amp; Movie: Part 2 [image: Rating]"],
+	["after a bold title", "*Example &amp; Movie: Part 2* [image: Rating]"],
+	["on its own line", "[image: Poster]\nExample &amp; Movie: Part 2"],
+	["wrapped", "Example &amp; Movie: Part 2 [image:\nRating]"],
+])("ignores Gmail's image labels: %s", (_name, title) => {
+	const forwarded = order.replace("Example &amp; Movie: Part 2", title);
+	expect(parseOrder(forwarded, ZONE)).toEqual(parseOrder(order, ZONE));
+});
+
 test("falls back to the HTML body, and prefers text", async () => {
 	const html = `<html><head><style>p{}</style></head><body>${order
 		.split("\n")
