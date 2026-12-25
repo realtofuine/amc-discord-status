@@ -17,7 +17,13 @@ const IMAGE_LABEL = /\[image:[^\]]*\]/gi;
 const INVISIBLE = /\u00ad|\u034f|[\u200b-\u200f]|\u2060|\ufeff/g;
 
 export function isOrderSubject(subject: string): boolean {
-	return /\bAMC Order Number\b/i.test(subject);
+	return /\bAMC\b.*\bOrder Number\b/i.test(subject);
+}
+
+/** Whether an email holds a ticket, whatever its subject says. */
+export function hasTicket(text: string): boolean {
+	const lines = toLines(text);
+	return lines.some((line) => CONFIRMATION.test(line)) && lines.some((line) => SHOWTIME.test(line));
 }
 
 export function htmlToText(html: string): string {
