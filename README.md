@@ -73,7 +73,8 @@ The account must share its activity and not be set to Invisible.
 ## Alerts by Discord DM (optional)
 
 The app's bot can message you when the Discord login is lost, the mailbox cannot be read, or an AMC
-email changed a ticket, was unclear, or was for someone who is not linked. Docker does not tell you about any of these.
+email was unclear or was for someone who is not linked. Docker does not tell you about any of these.
+It does not message you when an email cancels or moves a ticket; run `list` to see that.
 
 1. In the developer portal, open your app's **Bot** page. Choose **Reset Token** and copy it to
    `DISCORD_BOT_TOKEN`.
