@@ -1,6 +1,7 @@
 import type { Store } from "./store.ts";
 
-const DISCORD_API = "https://discord.com/api/v10";
+export const DISCORD_API = "https://discord.com/api/v10";
+export const USER_AGENT = "DiscordBot (https://github.com/realtofuine/amc-discord-status, 1)";
 
 export interface NotifyTargets {
 	/** Direct message from the app's bot. The two must share a server. */
@@ -47,7 +48,7 @@ export class Notifier {
 		const headers = {
 			Authorization: `Bot ${botToken}`,
 			"Content-Type": "application/json",
-			"User-Agent": "DiscordBot (https://github.com/realtofuine/amc-discord-status, 1)",
+			"User-Agent": USER_AGENT,
 		};
 		const open = JSON.stringify({ recipient_id: userId });
 		const channel = await this.#post(
