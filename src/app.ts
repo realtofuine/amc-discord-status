@@ -148,15 +148,10 @@ export class App {
 		const { store, notifier, now, log } = this.#o;
 		if (now() >= this.#mailRetryAt) {
 			try {
-				const { unclear, changed, unlinked } = await this.#o.pollMail();
+				const { unclear, unlinked } = await this.#o.pollMail();
 				if (this.#mailFailures > 0) log("Email is working again.");
 				this.#mailFailures = 0;
 				notifier.resolved("mail");
-				if (changed > 0) {
-					await notifier.send(
-						"A ticket was cancelled or moved because of an AMC email. Run list to check.",
-					);
-				}
 				if (unlinked > 0) {
 					await notifier.send(
 						"A ticket is for an email address with no Discord account. Run list, then auth or assign.",

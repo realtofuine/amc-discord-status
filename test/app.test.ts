@@ -191,12 +191,11 @@ test("waits as long as Discord asks", async () => {
 	expect(calls).toEqual(["set Movie"]);
 });
 
-test("unclear and changed bookings alert without details, and old showings are removed", async () => {
+test("unclear and unlinked bookings alert, but clear changes do not, and old showings are removed", async () => {
 	mail = async () => ({ unclear: 1, changed: 1, unlinked: 1 });
 	store.saveTickets([ticket("1", "Movie")], JO);
 	await app.mailStep();
 	expect(alerts).toEqual([
-		"AMC status: A ticket was cancelled or moved because of an AMC email. Run list to check.",
 		"AMC status: A ticket is for an email address with no Discord account. Run list, then auth or assign.",
 		"AMC status: An AMC email was not clear, so nothing was changed. See the Parse-Failed folder.",
 	]);
