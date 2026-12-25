@@ -127,11 +127,14 @@ within about a minute.
   has no runtime.
 - `THEATRE_TZ` applies to every theatre, so a movie booked in another time zone will be off.
 - The status follows the ticket, whether or not anyone went.
-- Refund and cancellation emails cancel the matching ticket, and reschedule emails move it. **This is a
-  best guess**, because no real example was available. If an email is unclear, such as a partial
-  refund, nothing changes. Check with `list`, and fix mistakes with `cancel` or `restore`.
-- Emails that are unclear or cannot be read go to `Parse-Failed` and trigger an alert. Mail that is not
-  about an order is left alone.
+- Refund and cancellation emails cancel the tickets they list, in whatever order the emails arrive. If
+  only some seats of a ticket are refunded, it is still cancelled; use `restore` if you are still going.
+- Reschedule emails move the ticket. **This is a best guess**, because no real example was available. If
+  an email is unclear, nothing changes. Check with `list`, and fix mistakes with `cancel` or `restore`.
+- Emails are recognized by their content, not just their subject, so A-List Entourage reservations count.
+- Emails that are unclear or cannot be read go to `Parse-Failed` and trigger an alert. So does an email
+  that names a stored ticket without saying anything the app understands.
+- Other mail from AMC or a linked address goes to `Ignored`. Mail from anyone else is left alone.
 - Discord crops images to a square, so posters are fitted into one by the free public service
   [wsrv.nl](https://wsrv.nl). It only sees the poster's public address.
 - Run only one copy.

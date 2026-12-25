@@ -1,0 +1,35 @@
+View in browser
+<https://click.email.amctheatres.com/?qs=EXAMPLE>
+
+We've canceled your reservation as requested.
+
+Example, below are the details of the reservation cancelation and/or refund
+you recently requested from AMC Theatres. if you refunded a paid ticket,
+your refund will be processed by AMC within 24 hours, but it may take your
+financial institution 3-10 days to process and apply on their end.
+
+Order Number: 1234567890
+Original Order Date: 3/1/2030
+Refund Date: 03/02/2030
+
+Ticket Refund Details
+
+Confirmation #: 0123456789
+Refund Date: 03/02/2030
+
+[image: Example & Movie: Part 2]
+Example &amp; Movie: Part 2
+03/05/2030 13:45
+AMC Example 12
+
+Refunded Tickets:  1 Adult; $0.00
+
+Refund Summary
+
+*Reason for Refund:* OrderGroupOrganizerSelfServiceRefund
+Total Amount Refunded: $0.00
+
+If you used a voucher for this purchase, please contact customer service
+for a possible replacement.
+
+© 2030 AMC

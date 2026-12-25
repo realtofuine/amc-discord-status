@@ -54,13 +54,30 @@ test.skipIf(!host)("files each email correctly on a real IMAP server", async () 
 	await add(amc, "Your AMC Order Number 4", "A new layout");
 	await add(amc, "Your AMC refund", "Order Number: 1234567890");
 	await add("stranger@example.com", "Refund", "Not AMC");
+	const cancellation = readFileSync(
+		new URL("./fixtures/cancellation.txt", import.meta.url),
+		"utf8",
+	);
+	await add(
+		"me@example.com",
+		"Fwd: Your A-List Reservation Cancelation",
+		cancellation.replaceAll("0123456789", "9999999999").replaceAll("1234567890", "333333333"),
+	);
 	await add(amc, "Happy birthday", "Free popcorn");
+	const renumber = (confirmation: string, orderNumber: string) =>
+		order.replaceAll("0123456789", confirmation).replaceAll("1234567890", orderNumber);
+	const entourage = renumber("7777777777", "999999999");
+	await add("me@example.com", "Fwd: Your AMC Entourage Order Number 6", entourage);
+	await add(amc, "Enjoy the show", renumber("8888888888", "444444444"), "jodo@gmail.com");
+	await add(amc, "About your visit", "Order Number: 777777777");
 
-	expect(await pollMail(options)).toEqual({ unclear: 1, changed: 1, unlinked: 1 });
+	expect(await pollMail(options)).toEqual({ unclear: 2, changed: 2, unlinked: 1 });
 	expect(store.showings()).toMatchObject([
 		{ confirmation: "0123456789", account: "jo", cancelled: true },
 		{ confirmation: "5555555555", account: "me", cancelled: false },
 		{ confirmation: "6666666666", account: null, email: "x@example.com" },
+		{ confirmation: "7777777777", account: "me", cancelled: false },
+		{ confirmation: "8888888888", account: "jo", cancelled: false },
 	]);
 	expect(await pollMail(options)).toEqual({ unclear: 0, changed: 0, unlinked: 0 });
 
@@ -69,6 +86,6 @@ test.skipIf(!host)("files each email correctly on a real IMAP server", async () 
 		const status = await client.status(path, { messages: true });
 		counts[path] = status ? status.messages : undefined;
 	}
-	expect(counts).toEqual({ INBOX: 2, Processed: 4, "Parse-Failed": 1, Ignored: 1 });
+	expect(counts).toEqual({ INBOX: 1, Processed: 7, "Parse-Failed": 2, Ignored: 2 });
 	await client.logout();
 });

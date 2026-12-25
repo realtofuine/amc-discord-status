@@ -1,8 +1,14 @@
 import { ImapFlow } from "imapflow";
 import PostalMime, { type Email } from "postal-mime";
-import { type Action, CHANGE_WORDS, changeKind, decideChange, isChangeSubject } from "./changes.ts";
+import {
+	type Action,
+	changeKind,
+	decideChange,
+	isChangeSubject,
+	namesKnownTicket,
+} from "./changes.ts";
 import { bookingEmail, isAmc } from "./email.ts";
-import { htmlToText, isOrderSubject, parseOrder, type Ticket } from "./parser.ts";
+import { hasTicket, htmlToText, isOrderSubject, parseOrder, type Ticket } from "./parser.ts";
 import type { Showing } from "./schedule.ts";
 
 export const Folder = {
@@ -67,7 +73,10 @@ export async function parseMessage(source: Uint8Array, zone: string): Promise<Ti
 	return firstWorking(readBodies(await PostalMime.parse(source)), (body) => parseOrder(body, zone));
 }
 
-/** Stores what one email says, and returns what it was. Throws if that is not clear. */
+/**
+ * Stores what one email says, and returns what it was. Goes by the content, because AMC uses
+ * several subjects. Throws if the email is about a ticket but it is not clear what it says.
+ */
 export async function handleMessage(
 	source: Uint8Array,
 	envelope: { from: string; subject: string; messageId: string },
@@ -75,11 +84,16 @@ export async function handleMessage(
 		MailOptions,
 		"zone" | "isLinked" | "save" | "showings" | "applyChange" | "isChangeApplied"
 	>,
-): Promise<"order" | "unlinked" | "change"> {
+): Promise<"order" | "unlinked" | "change" | "other"> {
 	const { from, subject, messageId } = envelope;
 	const mail = await PostalMime.parse(source);
 	const bodies = readBodies(mail);
+	const isOrder = isOrderSubject(subject) || bodies.some(hasTicket);
+	const isKnown = bodies.some((body) => namesKnownTicket(subject, body, options.showings()));
+	// Such as an offer. Its text may well mention refunds, so that alone means nothing.
+	if (!isOrder && !isKnown && !isChangeSubject(subject)) return "other";
 	if (!bodies.some((body) => changeKind(subject, body))) {
+		if (!isOrder) throw new Error("it names a stored ticket, but not what happened to it");
 		const email = bookingEmail(
 			{
 				from,
@@ -105,8 +119,9 @@ export async function handleMessage(
 }
 
 /**
- * Handles AMC's order, refund and reschedule emails in the inbox, oldest first.
- * Anything else (such as Gmail's forwarding confirmation) is left untouched.
+ * Handles every email in the inbox from AMC or a linked person, oldest first. Those that are not
+ * about a ticket are filed under Ignored, so they are read only once. Emails from anyone else
+ * (such as Gmail's forwarding confirmation) are left untouched.
  */
 export async function pollMail(options: MailOptions): Promise<MailResult> {
 	const log = options.log ?? console.log;
@@ -133,12 +148,7 @@ export async function pollMail(options: MailOptions): Promise<MailResult> {
 		const result: MailResult = { unclear: 0, changed: 0, unlinked: 0 };
 		const lock = await client.getMailboxLock("INBOX");
 		try {
-			const uids = await client.search(
-				{
-					or: ["AMC Order Number", ...CHANGE_WORDS].map((subject) => ({ subject })),
-				},
-				{ uid: true },
-			);
+			const uids = await client.search({ all: true }, { uid: true });
 			if (!uids) throw new Error("the mail server rejected the search");
 			for (const uid of uids) {
 				const meta = await client.fetchOne(
@@ -148,10 +158,9 @@ export async function pollMail(options: MailOptions): Promise<MailResult> {
 				);
 				if (!meta) continue;
 				const subject = meta.envelope?.subject ?? "";
-				const isOrder = isOrderSubject(subject);
 				const from = meta.envelope?.from?.[0]?.address ?? "";
 				const allowed = isAmc(from) || options.isLinked(from);
-				if (!isOrder && !(allowed && isChangeSubject(subject))) continue;
+				if (!allowed && !isOrderSubject(subject)) continue;
 				let folder: Folder = Folder.Processed;
 				if (!allowed) {
 					log("Ignored an order email that is not from AMC or a linked address.");
@@ -164,7 +173,14 @@ export async function pollMail(options: MailOptions): Promise<MailResult> {
 						const kind = await handleMessage(source, { from, subject, messageId }, options);
 						if (kind === "change") result.changed++;
 						if (kind === "unlinked") result.unlinked++;
-						log(kind === "change" ? "Applied a refund or change email." : "Saved an order email.");
+						if (kind === "other") {
+							folder = Folder.Ignored;
+							log("Filed an email that is not about a ticket.");
+						} else {
+							log(
+								kind === "change" ? "Applied a refund or change email." : "Saved an order email.",
+							);
+						}
 					} catch (error) {
 						if (!client.usable) throw error; // Connection trouble is not a bad email.
 						log(`An AMC email needs a look: ${(error as Error).message}`);

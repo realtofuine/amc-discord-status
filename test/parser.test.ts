@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { parseMessage } from "../src/mail.ts";
-import { htmlToText, isOrderSubject, parseOrder } from "../src/parser.ts";
+import { hasTicket, htmlToText, isOrderSubject, parseOrder } from "../src/parser.ts";
 
 const ZONE = "America/Chicago";
 const read = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
@@ -90,5 +90,11 @@ test.each([
 test("subjects", () => {
 	expect(isOrderSubject("Your AMC Order Number 123 from 3/1/2030")).toBe(true);
 	expect(isOrderSubject("Fwd: Your AMC Order Number 123 from 3/1/2030")).toBe(true);
+	expect(isOrderSubject("Fwd: Your AMC Entourage Order Number 123 from 3/1/2030")).toBe(true);
 	expect(isOrderSubject("Happy birthday from AMC")).toBe(false);
+});
+
+test("recognises a ticket by its content", () => {
+	expect(hasTicket(order)).toBe(true);
+	expect(hasTicket("Get tickets now for 1:45 PM 3/5/2030")).toBe(false);
 });

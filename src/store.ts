@@ -83,6 +83,10 @@ export class Store {
 				address TEXT NOT NULL,
 				account TEXT NOT NULL
 			) STRICT;
+			CREATE TABLE IF NOT EXISTS refunded (
+				confirmation TEXT PRIMARY KEY,
+				at INTEGER NOT NULL
+			) STRICT;
 			CREATE TABLE IF NOT EXISTS applied_changes (
 				message_id TEXT PRIMARY KEY,
 				at INTEGER NOT NULL
@@ -262,7 +266,8 @@ export class Store {
 	 */
 	saveTickets(tickets: readonly Ticket[], email: string | null): void {
 		const save = this.#db.prepare(`
-			INSERT INTO showings (confirmation, order_number, title, start, email) VALUES (?, ?, ?, ?, ?)
+			INSERT INTO showings (confirmation, order_number, title, start, email, cancelled)
+			VALUES (?, ?, ?, ?, ?, EXISTS (SELECT 1 FROM refunded WHERE confirmation = ?))
 			ON CONFLICT (confirmation) DO UPDATE SET
 				title = excluded.title, start = excluded.start,
 				runtime_minutes = NULL, runtime_checked_at = NULL, poster_url = NULL
@@ -273,7 +278,7 @@ export class Store {
 		);
 		this.#transaction(() => {
 			for (const t of tickets) {
-				save.run(t.confirmation, t.orderNumber, t.title, t.start, email);
+				save.run(t.confirmation, t.orderNumber, t.title, t.start, email, t.confirmation);
 				own.run(email, t.confirmation);
 			}
 		});
@@ -313,7 +318,15 @@ export class Store {
 	applyChange(messageId: string, action: Action, now: number): void {
 		this.#transaction(() => {
 			if ("cancel" in action) {
-				for (const confirmation of action.cancel) this.setCancelled(confirmation, true);
+				// Remembered, so a booking that is read after its cancellation is never shown.
+				this.#db.prepare("DELETE FROM refunded WHERE at < ?").run(now - 365 * 24 * 60 * 60 * 1000);
+				const remember = this.#db.prepare(
+					"INSERT OR IGNORE INTO refunded (confirmation, at) VALUES (?, ?)",
+				);
+				for (const confirmation of action.cancel) {
+					this.setCancelled(confirmation, true);
+					remember.run(confirmation, now);
+				}
 			} else {
 				this.#db
 					.prepare("UPDATE showings SET start = ? WHERE confirmation = ?")

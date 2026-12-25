@@ -146,7 +146,7 @@ Never use a Discord user token or self-bot.
 
 ## Phase 2: Parse emails
 
-Match the subject on `AMC Order Number`, allowing `Fwd:`. Gmail filter forwarding normally
+Recognize a ticket by its content, or by `AMC … Order Number` in the subject, allowing `Fwd:`. Gmail filter forwarding normally
 keeps the original sender and subject; manual forwarding changes both.
 
 Relevant body text (IDs are fake):
@@ -265,7 +265,8 @@ Also `people`, `unlink`, `assign`, `restore` and `test-notify`; see the README. 
 
 `cancel`, `restore`, `clear` and `test-status` take effect at the next one-minute check.
 
-Refund, cancellation and reschedule emails are also applied automatically as a best guess: match a
+Cancellation emails list the refunded tickets, which are read directly (see `test/fixtures/cancellation.txt`).
+Other refund and reschedule emails are applied as a best guess: match a
 known order or confirmation number, and do nothing when the meaning is unclear. Revisit
 `src/changes.ts` once a real example exists.
 
