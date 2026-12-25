@@ -2,6 +2,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { DateTime } from "luxon";
 import { App, healthProblem } from "./app.ts";
+import { Bot, bookingsReply } from "./bot.ts";
 import { notifyTargets, optional, required, startDelayMinutes, theatreZone } from "./config.ts";
 import { Discord } from "./discord.ts";
 import { isEmail } from "./email.ts";
@@ -79,10 +80,20 @@ async function run(store: Store): Promise<void> {
 	const zone = theatreZone();
 	const tmdb = new Tmdb(env.TMDB_API_KEY);
 	discordClient(store.account("")); // Reports missing settings at once.
+	const targets = notifyTargets();
+	const bot =
+		targets.discord &&
+		new Bot({
+			token: targets.discord.botToken,
+			isAllowed: (id) =>
+				id === targets.discord?.userId ||
+				store.accounts().some((account) => account.id === id && account.emails.length > 0),
+			bookings: () => bookingsReply(store.showings(), Date.now()),
+		});
 	const app = new App({
 		store,
 		discord: (id) => discordClient(store.account(id), stop.signal),
-		notifier: new Notifier(store, notifyTargets()),
+		notifier: new Notifier(store, targets),
 		lookUp: (title, start) => tmdb.lookUp(title, start),
 		startDelayMinutes: startDelayMinutes(),
 		pollMail: () =>
@@ -102,6 +113,7 @@ async function run(store: Store): Promise<void> {
 	await Promise.all([
 		every(60_000, stop.signal, () => app.statusStep()),
 		every(5 * 60_000, stop.signal, () => app.mailStep()),
+		bot?.run(stop.signal),
 	]);
 	// The status is left up on purpose: a restart resumes it, and otherwise it soon expires.
 	console.log("Stopped.");

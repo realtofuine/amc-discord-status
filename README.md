@@ -96,6 +96,13 @@ docker compose exec app amc test-notify
 
 Alerts never include the movie, order or person. For another service, such as ntfy, set `NOTIFY_URL`.
 
+## Bot command
+
+Once the bot is set up for alerts, type `/bookings` in a server it is in, or in a direct message to it.
+It lists everyone's upcoming movies with their times, posters and whose they are. Only linked people,
+and whoever gets the alerts, can use it, and only the person who asks sees the reply. The bot cannot
+read messages. If the command does not appear, restart Discord.
+
 ## Commands
 
 Run these as `docker compose exec app amc <command>`.
