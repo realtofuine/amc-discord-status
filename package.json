@@ -27,6 +27,6 @@
 		"entities": "^9.0.0",
 		"imapflow": "^2.15.2",
 		"luxon": "^3.7.2",
-		"postal-mime": "^4.3.0"
+		"postal-mime": "^4.3.1"
 	}
 }
